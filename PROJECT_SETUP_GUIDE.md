@@ -62,6 +62,65 @@ cp .envrc.local.example .envrc.local
 - **Shared Variables:** Edit `devenv.nix` to include non-sensitive, team-wide environment variables.
 - **Local Secrets:** Edit `.envrc.local.example` to document the required secrets and local overrides for your project. Developers will use this to populate their own `.envrc.local`.
 
+**F. Secrets for Agents Running Unattended**
+
+`$(op read …)` in `.envrc.local` works when a person is at the Mac. It doesn't work for agents in remote sessions, phone-driven sessions or terminal multiplexer panes. The 1Password desktop app integration and `op signin` both need Touch ID or a password at the machine. Without one, `op` reports that you are not signed in, even when the integration is turned on. A phone or another agent can't approve that prompt.
+
+For secrets an agent needs without anyone at the machine, use a 1Password [service account](https://www.1password.dev/service-accounts/get-started) scoped to one vault:
+
+1. **Dedicated vault.** Create a vault per project (e.g. `<project>-agents`) that holds only the keys the agent needs. Move each key there, don't copy it. With one copy, rotating a key is one edit.
+2. **Service account with read access to that vault only.** Vault access can't be changed after creation; you create a new service account instead ([1Password docs](https://www.1password.dev/service-accounts/get-started)). Built-in Personal, Private and Employee vaults can't be granted at all.
+3. **Token in the macOS keychain.** Copy the token to the clipboard, then pass it as an argument:
+
+   ```bash
+   security add-generic-password -U -a "$USER" -s <project>-op-service-account -w "$(pbpaste)"
+   ```
+
+   > [!WARNING]
+   > **Don't paste the token at the hidden prompt** you get from `-w` with no value. In practice that prompt has cut service account tokens off at 128 characters, and tokens are longer than that. Always check the stored length against the clipboard. The keychain value may be one character longer because of the trailing newline. A stored length of exactly 128 means it was cut off.
+   >
+   > ```bash
+   > pbpaste | wc -c
+   > security find-generic-password -s <project>-op-service-account -w | wc -c
+   > pbcopy < /dev/null   # clear the clipboard afterwards
+   > ```
+   >
+   > Passing the token as an argument has a cost: any process running as the same user can see it in `ps` while the command runs ([example](https://github.com/NousResearch/hermes-agent/pull/123192)). That brief exposure is accepted in exchange for avoiding the truncation.
+
+4. **Declare the secret with [SecretSpec](https://github.com/cachix/secretspec/blob/main/docs/src/content/docs/providers/onepassword.mdx).** `onepassword+token://<vault>` selects service account authentication. `ref` names an existing item and field:
+
+   ```toml
+   # secretspec.toml
+   [profiles.default]
+   SOME_API_KEY = { description = "API key for <tool>", required = true, ref = { item = "<item title>", field = "credential" }, providers = ["onepassword+token://<project>-agents"] }
+   ```
+
+5. **Hand the token to SecretSpec only, at launch.** A devenv script reads the token from the keychain, sets `OP_SERVICE_ACCOUNT_TOKEN` for `secretspec run` alone, and starts the tool with the token removed:
+
+   ```nix
+   # devenv.nix
+   scripts.<tool>-agent = {
+     description = "<tool> with secrets from SecretSpec";
+     exec = ''
+       if ! token="$(security find-generic-password -s <project>-op-service-account -w)"; then
+         echo "<tool>-agent: no keychain item '<project>-op-service-account'" >&2
+         exit 1
+       fi
+       OP_SERVICE_ACCOUNT_TOKEN="$token" exec secretspec run -- \
+         env -u OP_SERVICE_ACCOUNT_TOKEN \
+         <tool> "$@"
+     '';
+   };
+   ```
+
+   SecretSpec 0.15 and later can also read the token itself through a provider credential (`credentials = { service_account_token = "keyring" }`), with no environment variable involved ([SecretSpec docs](https://github.com/cachix/secretspec/blob/main/docs/src/content/docs/providers/onepassword.mdx)).
+
+**Never export `OP_SERVICE_ACCOUNT_TOKEN` in `.envrc` or `.envrc.local`.** Every process in the devenv shell would inherit it, AI agents included.
+
+**What this protects, and what it doesn't.** Removing the token from the tool's environment keeps it out of logs, child processes and anything that dumps the environment. It doesn't stop a determined agent: the agent runs as the same user, so it can read the keychain item itself. The real limit is scope. The token can read one vault, and that vault holds only what the agent is already meant to use.
+
+**Test with `op run`, not `$(op read …)`.** When `op` fails, `X=$(op read …) cmd` still runs `cmd` with an empty `X`, which can look like success. `op run --env-file <file> -- cmd` has been seen to fail closed: when a reference couldn't be resolved, `cmd` didn't run. That comes from use, not from the 1Password docs, so make it fail once deliberately (e.g. with a misspelt item name) before you rely on it. The same applies to `$(op read …)` in `.envrc.local`: a failed read exports an empty value and direnv carries on.
+
 ### 2. Git Configuration
 
 Ensure every contributor's commits are properly attributed and signed. For each new repository, configure your local Git settings using `git config edit --local`.
