@@ -1,6 +1,6 @@
 ---
 name: cite-claims
-description: "Use this skill whenever you write research output, whether or not the user names the skill: a research note, report, comparison, market or vendor survey, due-diligence finding, decision record, design note, Linear document, published artifact, or any document whose claims about the outside world a reader may want to check. Also use it when you brief research subagents, so they collect sources while they read. Trigger for prompts like 'research X and write it up', 'compare A and B', 'draft a report on X', 'write a note on what we found', 'make an artifact summarising X', or when the user invokes `/cite-claims`. It sets how claims are cited: superscript markers that link to a numbered Sources list, each source with a labelled link, the claims it supports and search phrases or a labelled characterisation, unsourced claims softened or marked `?`, estimates labelled, and repo evidence pinned to a commit. Do NOT trigger for chat replies, commit messages, code changes, or process comments that make no claim about the outside world (plans, step completions, status updates)."
+description: "Load this skill BEFORE writing any note, report or document that states facts about the outside world (versions, release dates, prices, limits, API behaviour, vendor or product claims, statistics), even a short one, even one you could write from memory, and whether or not the user mentions sources or names the skill. That includes research notes, write-ups, reports, comparisons, surveys, due-diligence findings, decision records, design notes, Linear documents and published artifacts. Also load it when briefing research subagents, so they collect sources while they read. Trigger for prompts like 'write a short note on whether X supports Y', 'research X and write it up', 'compare A and B', 'draft a report on X', 'summarise what we found', 'make an artifact about X', or `/cite-claims`. It sets how claims are cited: superscript markers that link to a numbered Sources list, each source with a labelled link, the claims it supports and search phrases or a labelled characterisation, unsourced claims softened or marked `?`, estimates labelled, and repo evidence pinned to a commit. Do NOT trigger for chat replies, commit messages, code changes, or process comments that make no claim about the outside world (plans, step completions, status updates)."
 api_description: "Cite every factual claim in research output: superscript markers linking to a numbered Sources list with search phrases or labelled characterisations, unsourced claims marked, estimates labelled, repo evidence pinned to a commit."
 ---
 
@@ -63,6 +63,8 @@ Each entry in the Sources section carries:
 - **marked `?`** where it is made, and listed under an **Unsourced claims** heading after Sources, so a reader can see what still needs checking.
 
 A conclusion you reasoned to is not a sourced fact. Say that it is an inference.
+
+**Memory is not a source.** A fact you recall but didn't read in this session is unsourced until you check it. Either fetch the page and cite what you read, or mark the claim `?`. Listing a URL you didn't open as a source is citing a page you haven't read.
 
 ### 4. Label estimates
 
