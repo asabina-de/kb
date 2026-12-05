@@ -7,6 +7,7 @@ Claude Code skills that operate on KB-defined artifacts (decision records, TODO.
 | Skill | Purpose | KB artifacts touched |
 |-------|---------|---------------------|
 | **comment** | Post structured comments to Linear issues (threading, provenance, formatting) | None (protocol only) |
+| **cite-claims** | Cite every factual claim in research output: superscript markers, numbered Sources with search phrases, unsourced claims marked | None (convention only) |
 | **commit** | Guide full commit unit: message drafting, type/scope selection, atomicity, staging, amend-vs-new | Reads CONTRIBUTING.md, AGENTS.md |
 | **design** | Orchestrate visual design workflows: DESIGN.md tokens → imagegen → direction selection → Figma implementation → feedback | Reads DESIGN.md, outputs to `.imagegen-output/` |
 | **decision** | Draft or extend decision records in `docs/decisions/` | Writes `docs/decisions/*.md` |
