@@ -278,7 +278,7 @@ For each feasibility unknown, spawn a subagent to investigate:
 - Read relevant source code, docs, or external references
 - Try small proof-of-concept explorations (read-only or in scratch space)
 - Return a structured answer: feasible / not feasible / feasible with caveats
-- **Return the source URL behind every external claim** (API docs, pricing pages, package pages, GitHub repos, shutdown announcements). These travel with the finding wherever it's written — comment or doc — see "Source-linking" below.
+- **Return the source behind every external claim** (API docs, pricing pages, package pages, GitHub repos, shutdown announcements): the URL, a short verbatim quote from the page that supports the claim (or a summary labelled "characterisation, not a quote"), and a commit SHA for any repo evidence. These travel with the finding wherever it's written, comment or doc. See "Citing claims" below.
 
 Subagents are read-only investigators. They don't write production code.
 
@@ -295,43 +295,46 @@ Skill("comment", "Post to {ticket-id} titled \"Spike: Google OAuth library compa
 
 `@googleapis/google-auth-library` v9.x supports [Node 18+](https://github.com/googleapis/google-auth-library-nodejs#supported-node-versions).
 Tested import resolution against our `tsconfig.json` paths — no conflicts. The
-[`OAuth2Client`](https://github.com/googleapis/google-auth-library-nodejs/blob/main/src/auth/oauth2client.ts)
+[`OAuth2Client`](https://github.com/googleapis/google-auth-library-nodejs/blob/<sha>/src/auth/oauth2client.ts)
 class exposes `getToken()` and `refreshToken()` which map directly to our needs.
 
 Relevant code: `src/config/auth.ts` already has a provider pattern we can extend.")
 ```
 
-The external claims here (Node support, the exposed methods) carry inline links; the internal reference (`src/config/auth.ts`) does not — it points inward at our own repo. That's the line the source-linking rule draws.
+The external claims here (Node support, the exposed methods) carry inline links; the internal reference (`src/config/auth.ts`) does not — it points inward at our own repo. That's the line the citing rule draws.
 
-### Source-linking (research findings)
+### Citing claims (research findings)
 
-**The rule keys on the kind of statement, not where it's written.** A *finding* — a verifiable claim about the outside world — must link inline to its source wherever it lands, comment or doc. A reader corroborates the claim with one click; they never re-google what the spike already found. Don't wait for a finding to graduate into a doc to source it: many spikes resolve a question whose answer lives only in the Linear comment, and a bare claim there is the same re-google trap.
+> **Sync note:** Short copy of the `cite-claims` skill (`skills/cite-claims/SKILL.md`), which carries the full pattern; `decision` carries another copy. Skills are self-contained, so each keeps its own. When the pattern changes, update all three.
 
-This applies to any verifiable claim: pricing and plan limits, API behavior and rate limits, field schemas, version requirements, why an option was eliminated, shutdown/deprecation announcements. What to link, by claim type:
+**The rule keys on the kind of statement, not where it's written.** A *finding*, a verifiable claim about the outside world, is cited wherever it lands, so a reader checks it in one click instead of re-googling what the spike already found. Don't wait for a finding to graduate into a doc to source it: many spikes answer a question whose answer lives only in the Linear comment.
 
-- **Pricing / plan limits** → the vendor's pricing page
-- **API behavior, endpoints, rate limits** → the specific API doc page
-- **Field schemas, undocumented fields** → the source code or API reference that confirms them
-- **Library / package claims** → the PyPI/npm page and/or the GitHub repo
-- **A product exists / its positioning** → the provider homepage
-- **Eliminated candidate / discontinued service** → the page showing the disqualifying fact or the shutdown announcement
+**Two forms, by where the finding is written:**
 
-A finding satisfies the rule when it **either** links inline to its source **or** points to the doc that already carries the sourced version (e.g. "Feasible — sourced details in `docs/decisions/0012-…`"). What fails the rule is a bare claim with neither.
+- **Short comments** (a spike finding of a few lines): link each claim inline to its source. A finding may instead point to the doc that already carries the cited version (e.g. "Feasible, cited in `docs/decisions/0012-…`").
+- **Documents** (decision records, reports, Linear docs, artifacts): the full pattern. Each claim gets a superscript marker linking to a numbered `## Sources` entry. Each entry has a labelled link, the claims it supports, and either the exact phrases to search for on the page or a summary labelled `characterisation, not a quote`.
 
-**Process/coordination comments are exempt** — they make no claim about the outside world, so there's nothing to corroborate. Plan checklists, "Step 1 complete · `a1b2c3d`", "🚨 Plan adjusted", "🚧 blocker: CI harness hangs" — these reference our own work, and their links (commit SHAs, file paths, ticket IDs) point *inward*. The test is direction and purpose: a link that points outward to corroborate a claim is required; a link that points inward to navigate our own work is not.
+**In both forms, always:**
 
-"One click from claim to evidence" looks like:
+- Quote only what was actually read. Never invent a search phrase.
+- Soften an unsourced claim, or mark it `?` (and, in a document, list it under `### Unsourced claims`). State a conclusion you reasoned to as an inference.
+- Label estimates as estimates.
+- Pin repo evidence to a commit (`blob/<sha>/path#L<n>`), never a branch.
+
+**Process/coordination comments are exempt.** They make no claim about the outside world, so there's nothing to corroborate. Plan checklists, "Step 1 complete · `a1b2c3d`", "🚨 Plan adjusted", "🚧 blocker: CI harness hangs": these reference our own work, and their links (commit SHAs, file paths, ticket IDs) point *inward*. The test is direction and purpose: a link that points outward to corroborate a claim is required; a link that points inward to navigate our own work is not.
+
+A cited short-comment finding looks like:
 
 ```markdown
-- `@googleapis/google-auth-library` v9.x supports
-  [Node 18+](https://github.com/googleapis/google-auth-library-nodejs#supported-node-versions);
-  the [`OAuth2Client`](https://github.com/googleapis/google-auth-library-nodejs/blob/main/src/auth/oauth2client.ts)
-  class exposes `getToken()` and `refreshToken()`.
+- `example-auth-lib` v9 supports [Node 18+](https://example.com/example-auth-lib#supported-node-versions).
+  Its [`OAuth2Client`](https://github.com/example/example-auth-lib/blob/<sha>/src/oauth2client.ts#L40)
+  exposes `getToken()` and `refreshToken()`.
+- Whether refresh tokens survive a password change: not documented. `?`
 ```
 
-Not a bare claim the reader must re-verify: `the google-auth library supports our Node version and exposes the token methods we need.`
+Not a bare claim the reader must re-verify: `the auth library supports our Node version and exposes the token methods we need.`
 
-This is why the spike subagents are told to return source URLs: so a finding can be linked, not re-researched, wherever it's written.
+This is why the spike subagents return a URL and a supporting quote: so a finding can be cited, not re-researched, wherever it's written.
 
 ### Check in with the navigator
 
@@ -434,7 +437,7 @@ For each step:
 1. **Announce** what you're about to do. "Starting Step 1 — adding the OAuth callback route."
 2. **Branch fit check.** Before touching any files, verify this step's files fit the branch purpose. Apply the Category A / Category B protocols from the Phase 0 branch fit check if a mismatch is detected.
 3. **Implement** the change. Make the code changes.
-4. **Decision record maintenance.** If the step touches a file in `docs/decisions/`, append a Status Log row: today's date, `claude` as author, the ticket ID in Related Tickets, and a concise note stating *what changed and why* — not just that an edit happened. Bake the purpose in so the row is scannable on its own (e.g. "Added disclosure-provider pricing comparison via pair KB-9", not a bare "Updated via pair KB-9"). This keeps the record's audit trail intact. If the step writes research or spike findings into the record (or any doc), apply the **Source-linking** rule from Phase 1 — every finding links inline to its source.
+4. **Decision record maintenance.** If the step touches a file in `docs/decisions/`, append a Status Log row: today's date, `claude` as author, the ticket ID in Related Tickets, and a concise note stating *what changed and why* — not just that an edit happened. Bake the purpose in so the row is scannable on its own (e.g. "Added disclosure-provider pricing comparison via pair KB-9", not a bare "Updated via pair KB-9"). This keeps the record's audit trail intact. If the step writes research or spike findings into the record (or any doc), apply the **Citing claims** rule from Phase 1. A record or other document gets the full pattern: superscript markers and a numbered Sources section.
 5. **Run quality checks** if the repo has them (lint, typecheck, test). Run these in the shell. If a check fails, fix it before presenting.
 6. **Present the change.** Print a concise summary of what changed and why. Don't dump the full diff — describe the intent and highlight non-obvious decisions.
 7. **Draft commit message.** In both modes, delegate to the `/commit` skill for message drafting. The `/commit` skill handles convention lookup, type/scope selection, atomicity checks, and message formatting. Never draft commit messages freehand.
@@ -590,7 +593,7 @@ Skill("comment", "Close thread {thread-id} on {ticket-id} from skill \"pair\" wi
 - **Don't ignore the repo's quality gates.** If the repo has lint/test/typecheck commands in CLAUDE.md or README, run them before presenting a change.
 - **Don't touch unrelated code.** Stay within the scope of the ticket. If you notice unrelated issues, mention them verbally — don't fix them unless the navigator asks.
 - **Don't post "starting spike" comments.** Wait for the spike to complete, then post findings. One comment per spike, not a running log.
-- **Don't post bare research findings.** A spike finding — a verifiable claim about the outside world — links inline to its source wherever it's written, comment or doc (see Phase 1 "Source-linking"). A claim a reader must re-google defeats the spike. Process/coordination comments (plans, step completions, blockers) are exempt — they make no external claim.
+- **Don't post bare research findings.** A spike finding, a verifiable claim about the outside world, is cited wherever it's written: inline links in a short comment, the full Sources pattern in a doc (see Phase 1 "Citing claims"). A claim a reader must re-google defeats the spike. Process/coordination comments (plans, step completions, blockers) are exempt — they make no external claim.
 - **Don't open a top-level comment per phase.** The assessment, plan, step completions and wrap-up are replies in the current thread. A session that leaves three top-level comments on a ticket is the wall the comment protocol exists to prevent.
 - **Don't interleave parallel step comments.** When subagents work concurrently, post one combined comment after both complete.
 - **Don't create PRs without pitching first.** Always show the proposed PR content in chat and get explicit approval before running `gh pr create`.

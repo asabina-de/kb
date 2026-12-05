@@ -34,6 +34,30 @@ Tag manual-only steps with **(manual)** so readers know an agent can't automate 
 
 ---
 
+## [2026-12-05]
+
+### Added
+
+- **`cite-claims` skill** (KB-130). A portable skill that makes research output checkable. Every factual claim gets a superscript marker linking to a numbered Sources entry. Each entry has a labelled link, the claims it supports, and either verbatim search phrases (only from what was read) or a summary labelled "characterisation, not a quote". Unsourced claims are softened or marked `?` and listed, estimates are labelled, and repo evidence is pinned to a commit. The full pattern applies to documents (reports, decision records, Linear docs, artifacts). Short comments may link inline, but the other rules still hold. Its description triggers whenever research output is written, so installing the KB skills is enough; no harness-specific rule is needed.
+
+### Changed
+
+- **`decision` and `pair` cite claims instead of only linking them.** Their "Source-linking" sections, which asked for an inline link on each finding, are replaced by "Citing claims", a short copy of the `cite-claims` pattern with a sync note. Research and spike subagents now return a supporting quote and commit SHA with each URL, so the citation pass needs no second round of fetches.
+
+### Migration
+
+**Files:**
+- If you vendor KB skills, add `skills/cite-claims/` and re-sync `skills/decision/SKILL.md` and `skills/pair/SKILL.md`.
+- If you have your own skill that writes research output, either rely on `cite-claims` triggering or carry a short copy with a sync note, as `decision` and `pair` do. Skills must stay self-contained.
+
+**Agent rules (manual):**
+- If a harness-specific rule (for example a Claude Code `rules/` file) restates the old inline-link rule, point it at the `cite-claims` pattern or remove it, so the two don't disagree.
+
+**Existing documents:**
+- No back-fill is required. Apply the pattern the next time a decision record's `## Exploration` is extended.
+
+---
+
 ## [2026-10-15]
 
 ### Changed
