@@ -62,11 +62,13 @@ cp .envrc.local.example .envrc.local
 - **Shared Variables:** Edit `devenv.nix` to include non-sensitive, team-wide environment variables.
 - **Local Secrets:** Edit `.envrc.local.example` to document the required secrets and local overrides for your project. Developers will use this to populate their own `.envrc.local`.
 
-**F. Secrets for Agents Running Unattended**
+**F. Secrets: SecretSpec with a 1Password Service Account (Default)**
+
+This is the default way to give a project its secrets, for people and agents alike. Declare secrets with [SecretSpec](https://secretspec.dev/), and resolve them through a 1Password service account. Don't use the 1Password desktop app integration.
 
 `$(op read …)` in `.envrc.local` works when a person is at the Mac. It doesn't work for agents in remote sessions, phone-driven sessions or terminal multiplexer panes. The 1Password desktop app integration and `op signin` both need Touch ID or a password at the machine. Without one, `op` reports that you are not signed in, even when the integration is turned on. A phone or another agent can't approve that prompt.
 
-For secrets an agent needs without anyone at the machine, use a 1Password [service account](https://www.1password.dev/service-accounts/get-started) scoped to one vault:
+A service account needs no person to sign in. It authenticates with its token alone, "without a person signing in" ([1Password: service accounts](https://www.1password.dev/service-accounts/get-started.md)). Set one up per project, scoped to one vault:
 
 1. **Dedicated vault.** Create a vault per project (e.g. `<project>-agents`) that holds only the keys the agent needs. Move each key there, don't copy it. With one copy, rotating a key is one edit.
 2. **Service account with read access to that vault only.** Vault access can't be changed after creation; you create a new service account instead ([1Password docs](https://www.1password.dev/service-accounts/get-started)). Built-in Personal, Private and Employee vaults can't be granted at all.
@@ -102,11 +104,13 @@ For secrets an agent needs without anyone at the machine, use a 1Password [servi
    scripts.<tool>-agent = {
      description = "<tool> with secrets from SecretSpec";
      exec = ''
-       if ! token="$(security find-generic-password -s <project>-op-service-account -w)"; then
-         echo "<tool>-agent: no keychain item '<project>-op-service-account'" >&2
+       if ! token="$(security find-generic-password -s <project>-op-service-account -w 2>/dev/null)" || [ -z "$token" ]; then
+         echo "<tool>-agent: no 1Password service account token for <project>." >&2
+         echo "  Create a service account with read access to the <project>-agents vault," >&2
+         echo "  then store its token: see PROJECT_SETUP_GUIDE.md section 1F, step 3." >&2
          exit 1
        fi
-       OP_SERVICE_ACCOUNT_TOKEN="$token" exec secretspec run -- \
+       OP_SERVICE_ACCOUNT_TOKEN="$token" exec secretspec run --reason "<tool>-agent launch" -- \
          env -u OP_SERVICE_ACCOUNT_TOKEN \
          <tool> "$@"
      '';
@@ -115,11 +119,87 @@ For secrets an agent needs without anyone at the machine, use a 1Password [servi
 
    SecretSpec 0.15 and later can also read the token itself through a provider credential (`credentials = { service_account_token = "keyring" }`), with no environment variable involved ([SecretSpec docs](https://github.com/cachix/secretspec/blob/main/docs/src/content/docs/providers/onepassword.mdx)).
 
+**Fail loudly when the service account is missing; never fall back to a prompt.** A project without a service account should stop with an error that says what to set up, not hang on Touch ID. Two rules make that happen:
+
+- **Name the service account in the provider.** Use `onepassword+token://<vault>`, never `onepassword://<vault>`, in `secretspec.toml` and in the user config. The `+token` scheme "selects service account authentication" ([SecretSpec: 1Password provider](https://secretspec.dev/providers/onepassword/)). The same page lists desktop app integration among the provider's authentication methods, and that is the method that prompts. SecretSpec's docs don't say what `+token` does when no token is set, so don't rely on it to fail. The keychain check in the script above is what guarantees the loud failure.
+- **Check before you need it.** Add a script that runs `secretspec check` without prompting, so a missing token or secret shows up at setup time rather than mid-task. With `--no-prompt`, `check` exits with an error if anything is missing, instead of asking ([SecretSpec CLI reference](https://secretspec.dev/reference/cli/)):
+
+  ```nix
+  # devenv.nix
+  scripts.secrets-check = {
+    description = "Fail if this project's secrets can't be resolved without a prompt";
+    exec = ''
+      if ! token="$(security find-generic-password -s <project>-op-service-account -w 2>/dev/null)" || [ -z "$token" ]; then
+        echo "secrets-check: no 1Password service account token for <project>." >&2
+        echo "  Set one up: see PROJECT_SETUP_GUIDE.md section 1F." >&2
+        exit 1
+      fi
+      OP_SERVICE_ACCOUNT_TOKEN="$token" exec secretspec check --no-prompt --reason "secrets-check"
+    '';
+  };
+  ```
+
+  List `secrets-check` in the project README's setup verification steps (section 3).
+
 **Never export `OP_SERVICE_ACCOUNT_TOKEN` in `.envrc` or `.envrc.local`.** Every process in the devenv shell would inherit it, AI agents included.
 
 **What this protects, and what it doesn't.** Removing the token from the tool's environment keeps it out of logs, child processes and anything that dumps the environment. It doesn't stop a determined agent: the agent runs as the same user, so it can read the keychain item itself. The real limit is scope. The token can read one vault, and that vault holds only what the agent is already meant to use.
 
 **Test with `op run`, not `$(op read …)`.** When `op` fails, `X=$(op read …) cmd` still runs `cmd` with an empty `X`, which can look like success. `op run --env-file <file> -- cmd` has been seen to fail closed: when a reference couldn't be resolved, `cmd` didn't run. That comes from use, not from the 1Password docs, so make it fail once deliberately (e.g. with a misspelt item name) before you rely on it. The same applies to `$(op read …)` in `.envrc.local`: a failed read exports an empty value and direnv carries on.
+
+**G. SecretSpec Commands to Know**
+
+SecretSpec ships with devenv ([devenv: SecretSpec integration](https://devenv.sh/integrations/secretspec/)). Run these inside the devenv shell. Agents should always pass `--reason`: the project setting `require_reason` "Defaults to `"agents"`", which means a reason is required when SecretSpec detects that an AI agent is calling it. That detection is heuristic, so don't count on it ([SecretSpec configuration reference](https://secretspec.dev/reference/configuration/)).
+
+| Command | Use it for | Notes |
+|---|---|---|
+| `secretspec check --no-prompt --reason "<why>"` | Confirming every declared secret resolves | Exits with an error if one is missing, instead of prompting ([CLI reference](https://secretspec.dev/reference/cli/)). Wrap it as in `secrets-check` above. |
+| `secretspec run --reason "<why>" -- <cmd>` | Giving secrets to one command | Injects them as environment variables of `<cmd>` only ([CLI reference](https://secretspec.dev/reference/cli/)). Prefer this to setting `env.X = config.secretspec.secrets.X` in `devenv.nix`, which puts the value in the whole shell. devenv's own docs recommend loading secrets at runtime and exposing them "only to the processes that need them" ([devenv: SecretSpec integration](https://devenv.sh/integrations/secretspec/)). |
+| `secretspec config show` | Seeing the effective config for this project | Read-only ([CLI reference](https://secretspec.dev/reference/cli/)). `secretspec config global show` shows the user-wide config. |
+| `secretspec config global init` | Setting machine-wide defaults | Interactive. It writes `~/.config/secretspec/config.toml`, which applies to every project ([CLI reference](https://secretspec.dev/reference/cli/)). Don't set a default profile that projects don't define. In our use, a default profile of `development` broke every project whose `secretspec.toml` only has `default`. |
+| `secretspec set KEY` | Storing a new value | With the 1Password provider it creates a Secure Note named `secretspec/{project}/{profile}/{key}` ([1Password provider](https://secretspec.dev/providers/onepassword/)). For a key that already lives in 1Password, use `ref = { item = "…", field = "…" }` instead, so there's one copy and rotating it is one edit. A `ref` never creates items. |
+
+**Profiles** are sets of secrets per environment; other profiles inherit from `default` unless they opt out (SecretSpec 0.19+) ([configuration reference](https://secretspec.dev/reference/configuration/)). Most projects need only `default`.
+
+**H. Worked Example: an AI CLI with Its Own API Key**
+
+The pattern: wrap the tool in a devenv script that checks for the service account token, then starts the tool through `secretspec run`, so the key reaches that tool and nothing else. Here it's the agy (Antigravity) CLI with a Gemini API key. The agy behaviour below comes from our own use, not from agy's docs. Check it against your version.
+
+1. **Declare the key** in `secretspec.toml`:
+
+   ```toml
+   [profiles.default]
+   GEMINI_API_KEY = { description = "Gemini API key for agy", required = true, ref = { item = "<item title>", field = "credential" }, providers = ["onepassword+token://<project>-agents"] }
+   ```
+
+2. **Wrap the tool** in `devenv.nix`:
+
+   ```nix
+   scripts.agy-gemini = {
+     description = "agy with a Gemini API key from SecretSpec";
+     exec = ''
+       if ! token="$(security find-generic-password -s <project>-op-service-account -w 2>/dev/null)" || [ -z "$token" ]; then
+         echo "agy-gemini: no 1Password service account token for <project>." >&2
+         echo "  Set one up: see PROJECT_SETUP_GUIDE.md section 1F." >&2
+         exit 1
+       fi
+       OP_SERVICE_ACCOUNT_TOKEN="$token" exec secretspec run --reason "agy-gemini launch" -- \
+         env -u OP_SERVICE_ACCOUNT_TOKEN \
+         agy --settings '{"modelProvider":"gemini"}' --model <model> "$@"
+     '';
+   };
+   ```
+
+3. **Know the tool's quirks** (observed in use):
+   - agy reads only `GEMINI_API_KEY`. It ignored `GOOGLE_API_KEY` and `.env` files.
+   - agy ignored `GEMINI_API_KEY` unless `modelProvider` was `gemini`. Passing `--settings` per run, as above, leaves the global Google sign-in alone.
+   - On a Google Workspace account, the sign-in alone didn't give access to the paid models, so the API key is what unlocks them.
+
+4. **Verify it end to end:** `agy-gemini -p "reply with the single word ok"`.
+
+5. **If it fails, check the key before blaming the wrapper.** List the models the key can see: `GET https://generativelanguage.googleapis.com/v1beta/models` with the key in an `x-goog-api-key` header. If your model isn't listed, the problem is the key or its project, not SecretSpec.
+
+To reuse the pattern for another tool, change three things: the secret's name, the script name, and the tool's command line.
 
 ### 2. Git Configuration
 
