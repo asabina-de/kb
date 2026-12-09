@@ -34,6 +34,31 @@ Tag manual-only steps with **(manual)** so readers know an agent can't automate 
 
 ---
 
+## [2026-12-09]
+
+### Changed
+
+- **SecretSpec with a 1Password service account is now the default for project secrets** (KB-135). Section 1F of `PROJECT_SETUP_GUIDE.md` was written for agents running unattended. It now applies to every project, for people and agents alike. The 1Password desktop app integration asks for Touch ID, so neither the desktop integration nor `onepassword://` without `+token` should be used.
+- **Missing service accounts fail loudly.** The section 1F wrapper script now stops with an error that says what to set up, and passes `--reason`. A new `secrets-check` script runs `secretspec check --no-prompt`, so a missing token or secret shows up at setup time, not mid-task.
+
+### Added
+
+- **Section 1G, the SecretSpec commands to know.** It covers `check`, `run`, `config show`, `config global init` and `set`, with when to use each and the traps: a machine-wide default profile can break projects, and for a key already in 1Password, `ref` is better than `set`. It also says agents must always pass `--reason`.
+- **Section 1H, a worked example.** It wraps an AI CLI (agy, with a Gemini API key) in a devenv script that runs it through `secretspec run`, so the key reaches that one tool only. It includes the tool's observed quirks and how to check the key before blaming the wrapper.
+
+### Migration
+
+**Files:**
+- If you vendor `templates/.envrc.local.example`, re-sync it. Only the comment that points to section 1F changed.
+- `secretspec.toml`: change any `onepassword://<vault>` provider to `onepassword+token://<vault>`.
+- `devenv.nix`: add the `secrets-check` script from section 1F. Make every wrapper that reads the service account token exit with a clear message when the token is missing.
+- `README.md`: add `secrets-check` to the setup verification steps.
+
+**Secrets (manual):**
+- If a project still resolves secrets through the 1Password desktop app (`op read` in `.envrc.local`, or `onepassword://` without `+token`), create a service account for it with read access to the project's vault, and store its token in the keychain as section 1F step 3 describes.
+
+---
+
 ## [2026-12-05]
 
 ### Added
