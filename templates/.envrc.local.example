@@ -21,11 +21,11 @@
 # export OP_ACCOUNT="mycompany.1password.com"
 # export GITHUB_PAT=$(op read "op://Work/GitHub/personal-access-token")
 
-# Agents running unattended (remote or phone-driven sessions, multiplexer panes)
-# can't approve Touch ID, so op read fails for them. Use a 1Password service
-# account scoped to one vault instead. See PROJECT_SETUP_GUIDE.md, "Secrets for
-# Agents Running Unattended". NEVER export OP_SERVICE_ACCOUNT_TOKEN here: every
-# process in the devenv shell, AI agents included, would inherit it.
+# The default for project secrets is SecretSpec with a 1Password service account
+# scoped to one vault. op read needs Touch ID, which agents running unattended
+# (remote or phone-driven sessions, multiplexer panes) can't approve. See
+# PROJECT_SETUP_GUIDE.md, section 1F. NEVER export OP_SERVICE_ACCOUNT_TOKEN here:
+# every process in the devenv shell, AI agents included, would inherit it.
 
 # Example: AWS SSM Parameter Store
 # export API_KEY=$(aws ssm get-parameter --name "/myapp/api-key" --with-decryption --query "Parameter.Value" --output text)
