@@ -34,6 +34,23 @@ Tag manual-only steps with **(manual)** so readers know an agent can't automate 
 
 ---
 
+## [2026-12-05]
+
+### Added
+
+- **Secrets for agents running unattended** (KB-134). `PROJECT_SETUP_GUIDE.md` gains section 1F. `$(op read …)` needs Touch ID or a password at the Mac, so it fails for agents in remote sessions, phone-driven sessions and multiplexer panes. The guide now covers a 1Password service account scoped to one project vault: its token sits in the macOS keychain, SecretSpec declares the secrets, and a devenv script gives the token to `secretspec run` only. It warns that the keychain's hidden prompt can cut a token off at 128 characters and gives the length check to catch it. It also says plainly that the real control is the vault scope, not hiding the token, and to test with `op run` rather than `$(op read …)`. `templates/.envrc.local.example` points to the section and warns against exporting the token.
+
+### Migration
+
+**Files:**
+- If you vendor `templates/.envrc.local.example`, re-sync it. A comment block was added; no existing examples changed.
+
+**Secrets (manual):**
+- If any `.envrc` or `.envrc.local` exports `OP_SERVICE_ACCOUNT_TOKEN`, remove it. Every process in the devenv shell inherits it, AI agents included. Move the token to the keychain and pass it at launch as section 1F describes.
+- If a service account token was saved through the hidden prompt of `security add-generic-password -w`, check its length. 128 characters means it was cut off; save it again from the clipboard.
+
+---
+
 ## [2026-10-15]
 
 ### Changed
