@@ -34,6 +34,33 @@ Tag manual-only steps with **(manual)** so readers know an agent can't automate 
 
 ---
 
+## [2026-12-23]
+
+### Fixed
+
+- **The skills called Linear tools that no longer exist** (KB-161). Linear's connector renamed its tools from snake_case to PascalCase (`save_comment` → `PostComment`, `list_issues` → `ListIssues`). An agent following `/comment`, `/issue`, `/pair`, `/pr`, `/align` or `/decision` got "no such tool" and could report Linear as down when it wasn't. `allowed-tools` also pre-approved names that no longer match anything, so the new tools prompted on every call. Every old name in `skills/` is renamed, in frontmatter and in body hints. `skills/README.md` Rule 2 uses the new names in its examples.
+
+  Mapping. `save_issue` became two tools, and each skill gets only the one it uses: `/issue` gets both, while `/pair`, `/pr` and `/align` only update. `save_comment` likewise splits into `PostComment` and `EditComment`.
+
+  | Old | New |
+  |---|---|
+  | `get_issue`, `get_project`, `get_team`, `get_document`, `list_comments`, `list_issue_statuses` | `RetrieveEntities` |
+  | `list_issues`, `list_issue_labels`, `list_projects`, `list_teams`, `list_documents` | `ListIssues`, `ListIssueLabels`, `ListProjects`, `ListTeams`, `ListDocuments` |
+  | `save_issue` | `CreateIssue` and/or `UpdateIssue` |
+  | `save_comment` | `PostComment` (and `EditComment` in `/comment`, which edits to retitle) |
+  | `save_document` | `CreateDocument` and `UpdateDocument` (`/decision`) |
+  | `search_documentation` | `SearchDocumentation` |
+
+- **`/comment` described threading in fields the new tools don't have** (KB-161). The protocol relied on `parentId` and `resolvedAt`. Reading an issue's comments now returns only the top-level comments, each with its replies nested (`replies`) and an `isResolved` flag. Replying means posting with the top-level comment as the target (`target: {type: "Comment", id: …}`), and a new thread targets the issue. An edit changes only the body, so a misplaced reply still can't be moved. The routing, closing and constraints sections now say so.
+
+### Migration
+
+**Files:**
+
+- Re-sync `skills/comment`, `skills/issue`, `skills/pair`, `skills/pr`, `skills/align` and `skills/decision` from the KB.
+- If you keep local copies or forks of these skills, search them for `mcp__claude_ai_Linear__` followed by a lowercase name, and for backticked snake_case Linear names such as `save_issue` or `list_comments`. Rename them with the table above. Pick `CreateIssue` or `UpdateIssue` by what the step does, and grant only what the skill uses. If they reply via `parentId` or check `resolvedAt`, switch to the `target` form and `isResolved`.
+- Check any repo-local agent instructions or Claude Code settings (`.claude/settings*.json`, rig specs) that allow or deny the old names. Old-name allows pre-approve nothing, and old-name denies block nothing. Prefer verb-prefix denies (`mcp__claude_ai_Linear__Delete*`) so the next rename can't reopen them.
+
 ## [2026-12-19]
 
 ### Changed
