@@ -85,13 +85,13 @@ When referencing an MCP-provided tool (Linear, GitHub, Figma, etc.), lead with f
 
 | Instead of | Write |
 |---|---|
-| "Call `mcp__claude_ai_Linear__save_issue`" | "Update the issue on Linear (e.g. `save_issue`)" |
+| "Call `mcp__claude_ai_Linear__UpdateIssue`" | "Update the issue on Linear (e.g. `UpdateIssue`)" |
 | "Use `mcp__github__get_file_contents`" | "Read the file from GitHub (e.g. `get_file_contents`)" |
-| "Post via `mcp__claude_ai_Linear__save_comment`" | "Post a comment on the Linear issue (e.g. `save_comment`)" |
+| "Post via `mcp__claude_ai_Linear__PostComment`" | "Post a comment on the Linear issue (e.g. `PostComment`)" |
 
-**Why:** The `mcp__<server>__` prefix is a Claude Code namespacing convention — not portable. The canonical MCP name (e.g. `save_issue`) is consistent across MCP clients but not across middleware like Composio (which uses `LINEAR_CREATE_LINEAR_ISSUE`). Functional prose is the universal escape hatch; the parenthetical hint adds precision when the official MCP server is in use.
+**Why:** The `mcp__<server>__` prefix is a Claude Code namespacing convention — not portable. The canonical MCP name (e.g. `UpdateIssue`) is consistent across MCP clients but not across middleware like Composio (which uses `LINEAR_CREATE_LINEAR_ISSUE`). Functional prose is the universal escape hatch; the parenthetical hint adds precision when the official MCP server is in use.
 
-**`allowed-tools` in frontmatter** keeps the full platform-specific prefix (e.g. `mcp__claude_ai_Linear__save_issue`). Frontmatter is where the platform needs exact names; body prose is where humans and LLMs need intent.
+**`allowed-tools` in frontmatter** keeps the full platform-specific prefix (e.g. `mcp__claude_ai_Linear__UpdateIssue`). Frontmatter is where the platform needs exact names; body prose is where humans and LLMs need intent.
 
 ### Rule 3 — Execution patterns are exempt
 

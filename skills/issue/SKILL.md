@@ -2,7 +2,7 @@
 name: issue
 description: "Use this skill when the user asks you to turn a design note's action items into Linear issues, OR when the user wants to iterate on an existing Linear issue, OR when the user wants to create a new issue freeform (without a design note). Filing mode triggers: 'file tickets from this note', 'linearize X', 'create Linear issues for the action items in X', 'turn this note into tickets', 'ship this to Linear', 'file these TODOs from the design note', 'make tickets from X', 'issue this note', 'create issues from X.md'. Iteration mode triggers: user passes a Linear issue URL (e.g. https://linear.app/...) or issue ID (e.g. VID-123) with a follow-on prompt like 'help me refine this', 'roast this scope', 'add context about X', 'what questions should we answer first', 'sharpen the description', or any request to think about, improve, or comment on an existing issue. Freeform mode triggers: 'create an issue for X', 'file a ticket about Y', 'new issue: Z', 'ticket this', or any request to create a Linear issue without referencing a design note or existing issue. Also trigger when the user invokes `/issue`. Do NOT trigger for creating Linear documents (that's the decision skill's strategy-routing path), for filing tickets from records in `status: decided` (decisions are made; they don't spawn tickets — only `status: exploring` records have actionable items), or for any operation that would also commit to git."
 api_description: "File action items from a design note as Linear issues with bidirectional cross-references and idempotent re-runs, iterate on an existing Linear issue by posting analysis, context, or refinements as comments, or create new issues freeform. All titles must pass a mandatory checklist: imperative voice, verb from tiered list, [VERB] [NOUN] [CONTEXT] structure, cold-reader test. Three modes: filing (from a note), iteration (from a ticket ID or URL), and freeform (from a prompt)."
-allowed-tools: Bash Glob Grep Read Edit WebFetch AskUserQuestion Skill mcp__claude_ai_Linear__list_issues mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_teams mcp__claude_ai_Linear__get_team mcp__claude_ai_Linear__list_projects mcp__claude_ai_Linear__get_project mcp__claude_ai_Linear__list_issue_statuses mcp__claude_ai_Linear__list_issue_labels mcp__github__list_pull_requests mcp__github__pull_request_read mcp__github__search_pull_requests
+allowed-tools: Bash Glob Grep Read Edit WebFetch AskUserQuestion Skill mcp__claude_ai_Linear__ListIssues mcp__claude_ai_Linear__RetrieveEntities mcp__claude_ai_Linear__CreateIssue mcp__claude_ai_Linear__UpdateIssue mcp__claude_ai_Linear__ListTeams mcp__claude_ai_Linear__ListProjects mcp__claude_ai_Linear__ListIssueLabels mcp__github__list_pull_requests mcp__github__pull_request_read mcp__github__search_pull_requests
 ---
 
 # issue
@@ -50,7 +50,7 @@ The human gate on the design note itself is where the real review happens. By th
 - User confirmation (`AskUserQuestion`) — the confirmation gate (and batched clarification if needed)
 - Linear MCP read tools — search for existing tickets, resolve teams/projects, look up statuses and labels
 - `Skill` — invoke the `comment` skill for posting comments to Linear issues
-- Linear MCP write tools — create or update the issue on Linear (e.g. `save_issue`)
+- Linear MCP write tools — create or update the issue on Linear (e.g. `CreateIssue`, `UpdateIssue`)
 
 The skill does not declare `Task` — there is no parallel research phase. Ticket derivation is deterministic and serial.
 
@@ -96,11 +96,11 @@ When filing a batch, run the check per ticket — different items may route to d
 - If an in-progress branch covers this scope, surface it: "This looks like it fits in VID-XYZ which is still on branch X — want me to fold it in?"
 
 **Tier 2 — Related issues (always run):**
-- If a ticket ID is known (from the branch name, the design note, or the user's prompt), fetch the issue from Linear (e.g. `get_issue`) with relations included and check its related issues.
+- If a ticket ID is known (from the branch name, the design note, or the user's prompt), fetch the issue from Linear (e.g. `RetrieveEntities`) with relations included and check its related issues.
 - Scan the related issues for scope overlap or contradictions with the proposed new ticket.
 
 **Tier 3 — Backlog scan (run when the issue is complex or duplicates seem likely):**
-- Search for related issues on Linear (e.g. `list_issues`, filtered by project and team) for tickets with similar titles or keywords.
+- Search for related issues on Linear (e.g. `ListIssues`, filtered by project and team) for tickets with similar titles or keywords.
 - If matches are found, present them: "These existing tickets look related — should we extend one of them, or is this genuinely new?"
 - Propose resolution: merge scopes, re-prioritize an existing ticket, mark as duplicate, or confirm isolation.
 
@@ -272,7 +272,7 @@ If the user bails, stop. Print nothing further.
 For each confirmed ticket:
 
 1. **Existing detection.** If the note section already has an inline `Linear: LIN-NNN` annotation, or if a Linear search for the backlink URL in the description footer finds an existing ticket, treat as **update**. Otherwise **create**.
-2. **Create:** create the issue on Linear (e.g. `save_issue`) with team, project, title, description (including the backlink footer), priority, parent (if dependency-hinted as a sub-task — but default to flat unless the note structure clearly implies sub-tasking). Keep the description to 2–5 sentences of context followed by a **"Done when:" checklist** — a markdown checkbox list where each item is a concrete, verifiable condition. Use checklist style (`- [ ] condition`) not prose style ("Done when X is true"). Checklist items can be checked off as they're completed, giving visibility into partial progress. Each item should be specific enough that someone can check it without reading the full context. Example:
+2. **Create:** create the issue on Linear (e.g. `CreateIssue`) with team, project, title, description (including the backlink footer), priority, parent (if dependency-hinted as a sub-task — but default to flat unless the note structure clearly implies sub-tasking). Keep the description to 2–5 sentences of context followed by a **"Done when:" checklist** — a markdown checkbox list where each item is a concrete, verifiable condition. Use checklist style (`- [ ] condition`) not prose style ("Done when X is true"). Checklist items can be checked off as they're completed, giving visibility into partial progress. Each item should be specific enough that someone can check it without reading the full context. Example:
    ```
    **Done when:**
    - [ ] Export existing data as CSV
@@ -280,7 +280,7 @@ For each confirmed ticket:
    - [ ] Document migration steps in README
    ```
    Prepend `*[ai:claude-code]*` as the first line of the description so authorship is visible before the content. Do not copy prose, context, or reasoning from the design note into the description — the backlink is the bridge. If there is important context that should accompany the ticket, post it as a comment after creation instead.
-3. **Update:** update the issue on Linear (e.g. `save_issue`) with `id` set to the existing `LIN-NNN`, updating only fields that have meaningfully changed (description content, priority). Don't touch state, assignee, or labels unless explicitly indicated.
+3. **Update:** update the issue on Linear (e.g. `UpdateIssue`) with `id` set to the existing `LIN-NNN`, updating only fields that have meaningfully changed (description content, priority). Don't touch state, assignee, or labels unless explicitly indicated.
 4. **Capture** the returned ticket ID and URL.
 
 ### Write back to the note
@@ -316,8 +316,8 @@ Entered when Phase 0 detects a Linear URL or issue ID. The filing-mode phases (1
 ### Load the issue
 
 Fetch in parallel:
-- Fetch the issue from Linear (e.g. `get_issue`) — title, description, status, labels, priority
-- Fetch existing comments (e.g. `list_comments`) — full comment thread, ordered by `createdAt`
+- Fetch the issue from Linear (e.g. `RetrieveEntities`) — title, description, status, labels, priority
+- Fetch existing comments (e.g. `RetrieveEntities`) — full comment thread, ordered by `createdAt`
 
 Print a compact header so the user can confirm you're looking at the right thing:
 
@@ -358,7 +358,7 @@ Both questions can be batched into a single confirmation.
 On "Edit first": ask what to change, revise, re-present, confirm again.
 
 On approval, write in this order:
-1. Update the issue on Linear (e.g. `save_issue`) for any title/description changes (only if confirmed)
+1. Update the issue on Linear (e.g. `UpdateIssue`) for any title/description changes (only if confirmed)
 2. `Skill("comment", ...)` to delegate the comment to the comment skill (only if confirmed) — describe the issue ID, comment title (e.g. "Assessment", "Context", "Scope refinement"), the originating skill name ("issue"), and the comment body. The comment skill handles formatting, provenance, and threading: it routes the comment into the issue's best-fitting open `T{n}` thread, falling back to the current one. Context and scope refinements are usually routine and land there; if the comment opens a question that will need its own discussion, say so and the comment skill asks the user whether to give it its own thread.
 
 ### Summary
@@ -431,7 +431,7 @@ Ask the user: "Create these {N} issues?" with options: **Yes, create all** / **E
 
 ### Create tickets
 
-For each confirmed ticket, create the issue on Linear (e.g. `save_issue`) with team, project, title, description, priority, and labels. The same rules as filing mode apply:
+For each confirmed ticket, create the issue on Linear (e.g. `CreateIssue`) with team, project, title, description, priority, and labels. The same rules as filing mode apply:
 
 - Descriptions are minimal (2–4 sentences max)
 - Prepend `*[ai:claude-code]*` to the description
@@ -651,7 +651,7 @@ All five fire. The gate would have flagged IDT-2 at drafting time and suggested 
 - **Don't invent a readiness scheme when parking.** Discover the most suitable existing label/status first; offer to create one only if none fits. How readiness is represented is decided in KB-96 — until then, use the closest existing signal and note the ambiguity.
 - **Don't default to description updates in iteration mode.** The user's intent is almost always to add a comment. Only propose a title/description change when the prompt explicitly targets the title or description (e.g. "the title is wrong", "rewrite the description"). When in doubt, put it in a comment.
 - **Don't run filing-mode phases in iteration mode.** If a Linear URL or issue ID was detected, skip straight to the iteration phase. Do not look for design notes, parse action items, or propose ticket creation.
-- **Don't silently rewrite comment history.** The skill posts new comments on the issue (e.g. `save_comment`) and does not edit or delete existing ones. If a prior comment is wrong, post a follow-up reply in its thread — don't alter the record.
+- **Don't silently rewrite comment history.** The skill posts new comments on the issue (e.g. `PostComment`) and does not edit or delete existing ones. If a prior comment is wrong, post a follow-up reply in its thread — don't alter the record.
 - **Don't ask more than one round of clarification** (the "Exclude some" follow-up is the only permitted second question). If something surfaces during creation that should have been asked, note it in the summary and stop.
 - **Don't follow URLs unbounded.** Only fetch URLs to enrich descriptions for URLs *already referenced in the note*, not to search the web. This skill is deterministic; research belongs in `decision`.
 - **Don't cancel or duplicate tickets without commenting why.** Every state change that removes a ticket from the active backlog must carry a comment explaining the reason. A cancelled ticket with no explanation is a dead end for backlog reviewers. See the cancellation rule in Phase 0.
@@ -673,4 +673,4 @@ The skill's `allowed-tools` declaration pre-approves the tool categories. For sc
 
 The skill checks for this grant in Phase 0 and warns if it's missing.
 
-The Linear MCP write tool for issue creation (e.g. `save_issue`) is declared in `allowed-tools` and should not require per-call approval. If it does, the walk-away UX breaks — configure pre-approval before first use. Comments are posted via `Skill("comment", ...)`, which requires the `Skill` tool to be allowed so the comment skill can be invoked.
+The Linear MCP write tool for issue creation (e.g. `CreateIssue`) is declared in `allowed-tools` and should not require per-call approval. If it does, the walk-away UX breaks — configure pre-approval before first use. Comments are posted via `Skill("comment", ...)`, which requires the `Skill` tool to be allowed so the comment skill can be invoked.

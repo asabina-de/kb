@@ -1,7 +1,7 @@
 ---
 name: pr
 description: "Use this skill when the user wants to create a pull request for the current branch. Trigger for prompts like 'create a PR', 'open a PR', 'make a pull request', 'pr this', 'ship it', or when the user invokes `/pr`. Also invoked by other skills (/pair, /troubleshoot) at wrap-up. The skill detects the correct base branch automatically — if the current branch is stacked on another feature branch rather than main, it uses that branch as the base. It reads the Linear ticket (if any) and recent commits to draft a title and body, pitches the draft in chat for the operator to review, and creates the PR via the GitHub MCP on approval. DX-first: fast, good defaults, minimal ceremony. Do NOT trigger for reviewing existing PRs, for merging, or for anything other than creating a new PR."
-allowed-tools: Bash Glob Grep Read Agent AskUserQuestion mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__list_comments mcp__github__list_pull_requests mcp__github__pull_request_read mcp__github__merge_pull_request mcp__github__update_pull_request mcp__github__search_repositories mcp__github__get_file_contents mcp__github__list_branches
+allowed-tools: Bash Glob Grep Read Agent AskUserQuestion mcp__claude_ai_Linear__RetrieveEntities mcp__claude_ai_Linear__UpdateIssue mcp__github__list_pull_requests mcp__github__pull_request_read mcp__github__merge_pull_request mcp__github__update_pull_request mcp__github__search_repositories mcp__github__get_file_contents mcp__github__list_branches
 ---
 
 # pr
@@ -29,7 +29,7 @@ Run in parallel:
 - **Repo merge conventions:** Read `AGENTS.md` and `CONTRIBUTING.md` at the repo root (if they exist) for merge strategy guidance — e.g. squash vs merge commit, stack handling, branch cleanup. Store any findings for use in Phase 6.
 - **Repo config:** Check for `.github-settings.yaml` at the repo root (see Phase 1.1 below).
 
-Extract a ticket ID from the branch name if present (e.g. `vidbina/vid-123-some-slug` → `VID-123`). If found, fetch the Linear issue (`get_issue`) for title and description.
+Extract a ticket ID from the branch name if present (e.g. `vidbina/vid-123-some-slug` → `VID-123`). If found, fetch the Linear issue (e.g. `RetrieveEntities`) for title and description.
 
 ### Rename the session
 
@@ -295,7 +295,7 @@ Ask the user for their response. Options:
 
    **Draft vs ready:** open with `--draft` when the PR is a work-in-progress surface (the PR-early case — e.g. invoked from `/pair` right after the first commit). Open ready (no `--draft`) when the branch work is already complete. A draft defers the In-Review transition in step 4 until it's promoted to ready (see `/pair` Phase 4).
 3. **Print the PR URL** from the `gh` output.
-4. **Transition the ticket:** if a ticket ID was extracted from the branch name in Phase 1 **and the PR was opened ready (not a draft)**, update the issue on Linear (e.g. `save_issue`) with `id: {ticket-id}` and `state: "In Review"`. **A draft PR does not transition the ticket** — a draft is work-in-progress, so moving it to In Review would falsely tell reviewers the work is ready. The In-Review transition happens when the draft is promoted to ready (see `/pair` Phase 4 wrap-up).
+4. **Transition the ticket:** if a ticket ID was extracted from the branch name in Phase 1 **and the PR was opened ready (not a draft)**, update the issue on Linear (e.g. `UpdateIssue`) with `id: {ticket-id}` and `state: "In Review"`. **A draft PR does not transition the ticket** — a draft is work-in-progress, so moving it to In Review would falsely tell reviewers the work is ready. The In-Review transition happens when the draft is promoted to ready (see `/pair` Phase 4 wrap-up).
 
 ## Phase 6 — Monitor CI
 

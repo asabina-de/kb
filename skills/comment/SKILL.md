@@ -1,8 +1,8 @@
 ---
 name: comment
-description: "Use this skill when another skill or the user needs to post a structured comment to a Linear issue. This skill owns the commenting protocol: numbered threads (T1, T2, …), routing each comment to the right open thread, provenance markers, formatting, and closing a thread with a summary. Trigger when a skill wants to post an assessment, finding, plan, status update, or session summary to a Linear issue. Also trigger when the user invokes `/comment`. Do NOT use this skill for reading comments for their content (use list_comments directly) or for creating/updating issues (use save_issue directly). This skill only handles comment creation with proper formatting and threading."
+description: "Use this skill when another skill or the user needs to post a structured comment to a Linear issue. This skill owns the commenting protocol: numbered threads (T1, T2, …), routing each comment to the right open thread, provenance markers, formatting, and closing a thread with a summary. Trigger when a skill wants to post an assessment, finding, plan, status update, or session summary to a Linear issue. Also trigger when the user invokes `/comment`. Do NOT use this skill for reading comments for their content (use RetrieveEntities directly) or for creating/updating issues (use CreateIssue or UpdateIssue directly). This skill only handles comment creation with proper formatting and threading."
 api_description: "Post structured comments to Linear issues following a uniform protocol: numbered resolvable threads, routing to the best-fitting open thread, provenance markers, and summary-on-close. Handles formatting and threading so calling skills don't have to."
-allowed-tools: mcp__claude_ai_Linear__save_comment mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__get_issue
+allowed-tools: mcp__claude_ai_Linear__PostComment mcp__claude_ai_Linear__EditComment mcp__claude_ai_Linear__RetrieveEntities
 ---
 
 # comment
@@ -33,7 +33,7 @@ Issue comments:
 - **Description** — the issue's own text. Not a comment.
 - **Thread** — a top-level comment plus the replies under it.
 - **Top-level comment** — the comment that starts a thread. Its first line is the thread's title.
-- **Reply** — a comment posted under a top-level comment, via `parentId`.
+- **Reply** — a comment posted under a top-level comment, by making that comment the post's target (e.g. `PostComment` with `target: {type: "Comment", id: <top-level comment id>}`).
 
 ### Thread titles
 
@@ -81,12 +81,12 @@ Example reply:
 
 ### Reading the threads
 
-Routing needs to know which threads exist and which are open. `list_comments` returns every comment with its `parentId` (`null` for a top-level comment) and `resolvedAt` (`null` while open). Read it in full:
+Routing needs to know which threads exist and which are open. Reading the issue's comments (e.g. `RetrieveEntities` with `comments` selected) returns the top-level comments, one per thread. Each carries its replies nested under it (`replies`) and whether the thread is resolved (`isResolved`, `false` while open). Read it in full:
 
-- **At session start, read greedily.** One full `list_comments` read of the issue, before the first comment. Prefer spending the tokens over misreading the situation.
+- **At session start, read greedily.** One full read of the issue's comments (e.g. `RetrieveEntities`), before the first comment. Prefer spending the tokens over misreading the situation.
 - **Within a session, trust the context.** Once the threads and their IDs are in view, reuse them. Read again only if the context was compacted and the IDs are gone. Parallel sessions on one issue are rare by design, so no re-read before each post.
 
-**Where the tokens go.** `list_comments` cannot filter to top-level comments: it returns every reply with its full body, and long bodies make the read expensive on a busy issue. When that cost matters, hand the read to a subagent and have it return only an index: number, title, comment ID, resolved or not, date of the last reply. The default is still the greedy read.
+**Where the tokens go.** The comment read cannot leave the replies out: every reply comes back nested under its thread, with its full body, and long bodies make the read expensive on a busy issue. When that cost matters, hand the read to a subagent and have it return only an index: number, title, comment ID, resolved or not, date of the last reply. The default is still the greedy read.
 
 ### Routing a comment
 
@@ -108,7 +108,7 @@ Open a typed thread only for a topic that can be resolved on its own: a spike th
 
 ### Closing a thread
 
-A thread closes with a reply whose heading starts with ✅ and whose body is its summary: what was tried, how it concluded, and what (if anything) carries over. Then ask a human to resolve it. The Linear MCP can read `resolvedAt` but cannot set it, so resolving is a human action. Until it happens, the thread stays a routing candidate.
+A thread closes with a reply whose heading starts with ✅ and whose body is its summary: what was tried, how it concluded, and what (if anything) carries over. Then ask a human to resolve it. This skill can read whether a thread is resolved (`isResolved`) but doesn't resolve it itself; a person resolves it in Linear (a resolve tool such as `ResolveComment` exists, but it isn't in this skill's `allowed-tools`). Until it happens, the thread stays a routing candidate.
 
 A resolved thread folds away, so the list of resolved threads becomes the issue's history: each one's ✅ reply is the tl;dr.
 
@@ -133,12 +133,12 @@ When something changes mid-thread (plan adjusted, step skipped, blocker found), 
 
 ### Constraints of the Linear MCP
 
-- `save_comment` accepts `parentId` only when creating a comment. A reply posted in the wrong thread cannot be moved; post a short pointer in the right thread instead.
-- `save_comment` with `id` can edit a comment's body, e.g. to retitle a top-level comment. Post a reply quoting the old text so the change stays reconstructable.
+- A comment's place is fixed when it is posted. To reply, post with the thread's top-level comment as the target (e.g. `PostComment` with `target: {type: "Comment", id: <top-level comment id>}`); to open a new thread, target the issue (`target: {type: "Issue", id: <issue id>}`). Editing (e.g. `EditComment`) changes only the body, so a reply posted in the wrong thread cannot be moved; post a short pointer in the right thread instead.
+- Editing a comment (e.g. `EditComment`) can change its body, e.g. to retitle a top-level comment. Post a reply quoting the old text so the change stays reconstructable.
 
 ## Interface
 
-Calling skills invoke this skill via `Skill("comment", args)` where `args` is a natural-language instruction. The caller states what the comment is; this skill routes it, formats it and calls `save_comment`.
+Calling skills invoke this skill via `Skill("comment", args)` where `args` is a natural-language instruction. The caller states what the comment is; this skill routes it, formats it and posts it (e.g. `PostComment`).
 
 ### Examples
 
@@ -200,7 +200,7 @@ The calling skill keeps thread IDs in context for the rest of the session.
 ## Anti-patterns
 
 - **Don't open a top-level comment per event.** An assessment, a plan, a CI result is a reply in the current thread. A new thread is for a topic that can be resolved on its own.
-- **Don't post without reading the threads first.** The first comment of a session follows a full `list_comments` read; routing without it guesses.
+- **Don't post without reading the threads first.** The first comment of a session follows a full read of the issue's comments; routing without it guesses.
 - **Don't keep a copy of the thread list** in the description or anywhere else. Read it from Linear, which cannot go stale.
 - **Don't post without a heading.** Every comment needs a heading on line 1, and every top-level comment a `T{n}` title.
 - **Don't skip provenance.** Every comment needs `*[ai:claude-code]*` on line 3.
