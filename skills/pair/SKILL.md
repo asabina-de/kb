@@ -2,7 +2,7 @@
 name: pair
 description: "Use this skill when the user wants to pair-program on a ticket — working through a Linear issue collaboratively with the AI driving and the human navigating. Trigger for prompts like 'let's work on this ticket', 'pair on LIN-123', 'pair', 'let's tackle this branch', 'work on the current branch', 'pick up LIN-123', 'start working on this', 'let's pair on this'. Also trigger when the user invokes `/pair`. The skill reads the current branch (or a specified ticket/branch), looks up the Linear ticket, explores the codebase for context, identifies unknowns and feasibility risks, asks the human navigator for direction on key decisions, then executes the work in atomic steps with frequent HITL checkpoints. It uses concurrent subagents to parallelize independent exploration and implementation work. It comments assessments, spike findings, and plans back to the Linear ticket so context survives across sessions. In default mode, the human commits after reviewing each atomic change. In yolo mode, the skill auto-commits atomically and gates at PR creation. This is NOT a walk-away skill. It is an interactive pairing session where the human stays engaged as navigator. Do NOT trigger for autonomous background work (use decision or direct implementation), for ticket creation (use issue), for research without implementation (use qsearch), or for commit message drafting (use commit)."
 api_description: "Pair-program on a Linear ticket: explore the codebase, assess unknowns, spike on feasibility, plan atomic steps, and implement with frequent HITL checkpoints. Posts assessments, spike findings, and progress back to the Linear ticket. Human commits each step; AI drives."
-allowed-tools: Bash Glob Grep Read Write Edit Task Skill AskUserQuestion WebFetch mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_issues mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__list_teams mcp__claude_ai_Linear__get_team mcp__claude_ai_Linear__list_projects mcp__claude_ai_Linear__get_project mcp__claude_ai_Linear__list_issue_statuses mcp__claude_ai_Linear__list_issue_labels
+allowed-tools: Bash Glob Grep Read Write Edit Task Skill AskUserQuestion WebFetch mcp__claude_ai_Linear__RetrieveEntities mcp__claude_ai_Linear__ListIssues mcp__claude_ai_Linear__UpdateIssue mcp__claude_ai_Linear__ListTeams mcp__claude_ai_Linear__ListProjects mcp__claude_ai_Linear__ListIssueLabels
 ---
 
 # pair
@@ -125,8 +125,8 @@ If the user passed a branch name directly rather than a ticket ID, check it out 
 
 Once the ticket ID is known and the branch is checked out, fetch all of these in parallel:
 
-- **Linear ticket:** fetch the Linear issue (e.g. `get_issue`) with the ticket ID. Capture title, description, state, priority, labels, project, parent issue.
-- **Linear comments:** read all comments in full (e.g. `list_comments`). This is the resumption path and the one greedy read the comment protocol asks for at session start: note the `T{n}` threads, which are unresolved, which one is current, and what earlier sessions assessed, planned and completed in them.
+- **Linear ticket:** fetch the Linear issue (e.g. `RetrieveEntities`) with the ticket ID. Capture title, description, state, priority, labels, project, parent issue.
+- **Linear comments:** read all comments in full (e.g. `RetrieveEntities`). This is the resumption path and the one greedy read the comment protocol asks for at session start: note the `T{n}` threads, which are unresolved, which one is current, and what earlier sessions assessed, planned and completed in them.
 - **Branch state:** `git log --oneline -10`, `git status`, `git diff main...HEAD` (or appropriate base branch) to understand what's already been done on this branch.
 - **Codebase orientation:** Use a subagent to understand the areas of the codebase most likely relevant to the ticket (based on ticket title/description keywords).
 - **Repo conventions:** Read `CLAUDE.md` / `AGENTS.md` / `CONTRIBUTING.md` at the repo root for development workflow, testing, and quality requirements.
@@ -157,7 +157,7 @@ If no mismatch is detected, proceed without comment.
 
 ### Transition to In Progress
 
-After the branch is checked out and the ticket is loaded, update the issue on Linear (e.g. `save_issue`) with `id: {ticket-id}` and `state: "In Progress"`. Do this unconditionally — picking up the branch is the signal that work has started. No comment needed; the state change speaks for itself.
+After the branch is checked out and the ticket is loaded, update the issue on Linear (e.g. `UpdateIssue`) with `id: {ticket-id}` and `state: "In Progress"`. Do this unconditionally — picking up the branch is the signal that work has started. No comment needed; the state change speaks for itself.
 
 ### Rename the session
 
@@ -547,7 +547,7 @@ When the branch work is complete, promote the PR out of draft and hand it off fo
 
 1. **Ensure the last commit is pushed.**
 2. **Flip the draft to ready** — if the PR is still a draft (opened PR-early in Phase 3), run `gh pr ready <n>` now that the work is done. A completed PR left in `Draft` blocks the merge button and signals "still WIP" to the team.
-3. **Transition the ticket to In Review** — this is the moment it moves to In Review (a draft PR deferred it at creation — see `/pr` Phase 5). Update the issue (e.g. `save_issue`, `state: "In Review"`).
+3. **Transition the ticket to In Review** — this is the moment it moves to In Review (a draft PR deferred it at creation — see `/pr` Phase 5). Update the issue (e.g. `UpdateIssue`, `state: "In Review"`).
 
 The flip is tied to completion, not memory — don't leave a finished branch's PR in draft.
 

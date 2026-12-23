@@ -2,7 +2,7 @@
 name: decision
 description: "Use this skill when the user asks you to start, extend, or record a decision record — ideation around a design problem, architectural choice, trade-off analysis, open question, or a decision that needs long-term awareness. Trigger for prompts like 'take a note on X', 'design note for X', 'let's think through X', 'capture the options for X', 'document this decision', 'explore trade-offs for X', 'start a dnote for X', 'write up the problem of X', 'we should think about X and park it', 'note the constraints around X', 'ideate on X'. Also trigger when the user invokes `/decision`. The skill reads existing records, related Linear tickets, and the repo's TODO.md, researches open questions in parallel via subagents, and writes (or extends) a decision record in `docs/decisions/` — OR, for strategy/process/team-facing content, a Linear document. It batches clarifying questions into ONE up-front round so the user can walk away and return to a finished artifact. Do NOT trigger for quick factual questions (use qsearch or answer directly), for code changes (just do the work), for small one-liners that belong in TODO.md (add the line directly without invoking the skill), for operational status updates on existing Linear tickets, or for creating Linear issues from an existing record's action items (that's the issue skill)."
 api_description: "Draft or extend a decision record documenting a problem, options considered, trade-offs, and chosen approach. Writes to docs/decisions/ or a Linear document depending on scope. Researches open questions in parallel and batches clarifying questions into one up-front round."
-allowed-tools: Task WebSearch WebFetch AskUserQuestion Glob Grep Read Write Edit mcp__claude_ai_Linear__list_issues mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_documents mcp__claude_ai_Linear__get_document mcp__claude_ai_Linear__save_document mcp__claude_ai_Linear__list_projects mcp__claude_ai_Linear__get_project mcp__claude_ai_Linear__list_teams mcp__claude_ai_Linear__get_team mcp__claude_ai_Linear__search_documentation
+allowed-tools: Task WebSearch WebFetch AskUserQuestion Glob Grep Read Write Edit mcp__claude_ai_Linear__ListIssues mcp__claude_ai_Linear__RetrieveEntities mcp__claude_ai_Linear__ListDocuments mcp__claude_ai_Linear__CreateDocument mcp__claude_ai_Linear__UpdateDocument mcp__claude_ai_Linear__ListProjects mcp__claude_ai_Linear__ListTeams mcp__claude_ai_Linear__SearchDocumentation
 ---
 
 # decision
@@ -71,7 +71,7 @@ Heuristic: extract the 2–4 most distinguishing nouns/noun-phrases from the pro
 - File search and reading — scope discovery across `docs/decisions/**`, `docs/TODO.md`, `CLAUDE.md`
 - File writing and editing — creating new records and extending existing ones
 - Linear MCP read tools — discovering related tickets and existing Linear docs
-- Linear document saving (e.g. `save_document`) — for the strategy/process routing path
+- Linear document saving (e.g. `CreateDocument`, `UpdateDocument`) — for the strategy/process routing path
 
 The `allowed-tools` declaration pre-approves tool *categories*. For scoped file writes, the user should configure Claude Code settings to pre-approve paths (see **Required grants** at the bottom).
 
@@ -117,7 +117,7 @@ Restate the prompt in one or two sentences. Be explicit about the kind of design
 Then apply the **routing test** from the asabina kb framework:
 
 - **Code-adjacent** — architecture, implementation, tech stack, APIs, deployment, testing, tooling, developer experience, data model, security patterns → **repo** (`docs/decisions/`)
-- **Strategy / process / team** — business strategy, positioning, marketing/GTM, team process, product prioritization rationale, cross-project org decisions → **Linear document** (saved via Linear's document API, e.g. `save_document`)
+- **Strategy / process / team** — business strategy, positioning, marketing/GTM, team process, product prioritization rationale, cross-project org decisions → **Linear document** (saved via Linear's document API, e.g. `CreateDocument`)
 - **Ambiguous** → flag explicitly; ask in Phase 2 rather than silently defaulting
 
 The kb's key test: *"Does this decision affect how code is written, deployed, or maintained?"* → repo. *"Is this about what to build or how to operate as a team?"* → Linear.
@@ -136,8 +136,8 @@ Fan out read-only queries to discover what already exists. These can run in para
 
 1. **Tag-based note match.** Grep front matter `tags:` lines across `docs/decisions/**/*.md`. Derive candidate tags from the prompt's semantic core. Find notes whose tags overlap. Respect the **too-general guard** (below).
 2. **Content match.** Grep note titles and bodies for load-bearing keywords from the prompt.
-3. **Linear tickets.** Search for related Linear issues (e.g. `list_issues`) filtered by keyword(s). Capture ticket IDs, titles, state, and project.
-4. **Linear documents** (only if Phase 1 leaned Linear-routed). Search for related Linear documents (e.g. `list_documents`) filtered by keyword(s).
+3. **Linear tickets.** Search for related Linear issues (e.g. `ListIssues`) filtered by keyword(s). Capture ticket IDs, titles, state, and project.
+4. **Linear documents** (only if Phase 1 leaned Linear-routed). Search for related Linear documents (e.g. `ListDocuments`) filtered by keyword(s).
 5. **TODO.md stubs.** Read `docs/TODO.md` and grep for related lines (look for existing stubs that link to design notes).
 6. **Related notes cross-graph.** For each candidate match, check its `## Related Design Notes` section for transitive matches.
 
@@ -310,7 +310,7 @@ If a claim genuinely has no linkable source (e.g. a conclusion you reasoned to, 
 
 ### Linear doc mode (routing test sent this to Linear)
 
-1. Save the document to Linear (e.g. `save_document`) to create or update a Linear document in the workspace.
+1. Save the document to Linear to create or update a Linear document in the workspace (e.g. `CreateDocument` for a new one, `UpdateDocument` for an existing one).
 2. Content structure mirrors the repo template adapted for Linear's markdown:
    - `# Title`
    - Inline metadata block (tags, date, author) — Linear docs don't support front matter

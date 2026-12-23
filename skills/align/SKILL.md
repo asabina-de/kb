@@ -1,7 +1,7 @@
 ---
 name: align
 description: "Use this skill when the user wants to bring a repo's conventions into alignment with the KB standards. Trigger for prompts like 'align this repo', 'sync conventions', 'check what's out of date', 'run the migration', 'what KB changes apply here', or when the user invokes `/align`. The skill reads the KB's CHANGELOG.md for stateless migration instructions, assesses the current repo's state across all resource types (files, repo settings, tickets, CI/CD, infra), and presents a gap analysis. Migrations are applied interactively with operator approval. Do NOT trigger for creating new conventions (that's a design task), for KB development itself (the KB repo is the source, not a target), or for one-off file edits that don't relate to convention alignment."
-allowed-tools: Bash Glob Grep Read Edit Write Agent AskUserQuestion Skill mcp__claude_ai_Linear__list_issues mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_teams mcp__claude_ai_Linear__list_projects mcp__claude_ai_Linear__list_issue_labels mcp__github__search_repositories mcp__github__get_file_contents mcp__github__list_branches
+allowed-tools: Bash Glob Grep Read Edit Write Agent AskUserQuestion Skill mcp__claude_ai_Linear__ListIssues mcp__claude_ai_Linear__RetrieveEntities mcp__claude_ai_Linear__UpdateIssue mcp__claude_ai_Linear__ListTeams mcp__claude_ai_Linear__ListProjects mcp__claude_ai_Linear__ListIssueLabels mcp__github__search_repositories mcp__github__get_file_contents mcp__github__list_branches
 ---
 
 # align
@@ -91,7 +91,7 @@ For each migration step, check whether the target repo has already applied it:
 - Check observable settings via `gh api repos/{owner}/{repo}` if `gh` is available — validate REQUIRED fields against the norm value directly, not just against the local spec
 
 **Tickets:**
-- Fetch open issues from Linear (e.g. `list_issues` filtered by project/team)
+- Fetch open issues from Linear (e.g. `ListIssues` filtered by project/team)
 - Run each title through the quality gate: imperative voice, verb tiers, statement detection, truncation check
 - Check descriptions for DoD presence
 - Flag scope issues: overly broad tickets, missing breakdown
